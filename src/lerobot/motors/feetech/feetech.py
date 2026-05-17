@@ -271,10 +271,14 @@ class FeetechMotorsBus(SerialMotorsBus):
 
     def write_calibration(self, calibration_dict: dict[str, MotorCalibration], cache: bool = True) -> None:
         for motor, calibration in calibration_dict.items():
+            model = self.motors[motor].model
+            max_res = self.model_resolution_table[model] - 1
             if self.protocol_version == 0:
                 self.write("Homing_Offset", motor, calibration.homing_offset)
-            self.write("Min_Position_Limit", motor, calibration.range_min)
-            self.write("Max_Position_Limit", motor, calibration.range_max)
+            # Position limits are unsigned registers — clamp values that may have gone
+            # negative (or beyond max) due to homing-offset-adjusted Present_Position readings.
+            self.write("Min_Position_Limit", motor, max(0, min(calibration.range_min, max_res)))
+            self.write("Max_Position_Limit", motor, max(0, min(calibration.range_max, max_res)))
 
         if cache:
             self.calibration = calibration_dict
